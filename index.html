@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Encre vocal — jeu de Stroop</title>
+<meta name="claude:search" content="Version vocale. Jeu mobile de réflexes inspiré du test de Stroop : un nom de couleur apparaît écrit dans une autre couleur, et il faut toucher la couleur de l'encre, pas le mot. Trois modes (Chrono, Survie, Expert avec pièges), combos, éclaboussures d'encre et records. Fond sombre, typographie massive, pastilles de couleur façon console de jeu.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800;900&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade nerveux mais net, une seule tension : l'œil contre le cerveau.
+   IDEA: une épreuve d'imprimerie — des mots encrés, tamponnés « Encore » quand on rate.
+   PICTURE: le mot géant qui saute dans l'arène, éclaboussures d'encre à chaque bonne réponse.
+   COLOUR and TYPE: fond encre noire chaude, six encres franches ; Unbounded massif + Manrope.
+   LAYOUT: HUD en haut, arène au centre, pupitre de pastilles en bas, tout dans 100dvh. */
+:root{color-scheme:dark;--bg:#0e0c10;--bg2:#17141b;--ink:#f4f1ea;--mut:#9a93a3;--line:#2a2530;
+--r:#ff3d47;--b:#1e90ff;--j:#ffd60a;--v:#1fd17a;--p:#b84dff;--w:#f4f1ea}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:radial-gradient(120% 70% at 50% 0%,#221c29 0%,var(--bg) 60%) fixed,var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:3px solid var(--j);outline-offset:3px}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));max-width:560px;margin:0 auto}
+.scr.on{display:flex}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#menu{justify-content:space-between;gap:18px}
+.logo{margin-top:4vh;text-align:center}
+.logo h1{font:900 clamp(64px,22vw,112px)/.9 Unbounded,sans-serif;margin:0;letter-spacing:-.04em;display:flex;justify-content:center}
+.logo h1 span{display:inline-block;animation:bob 2.6s ease-in-out infinite;text-shadow:0 6px 0 rgba(0,0,0,.45)}
+.logo h1 span:nth-child(2){animation-delay:.15s}.logo h1 span:nth-child(3){animation-delay:.3s}.logo h1 span:nth-child(4){animation-delay:.45s}.logo h1 span:nth-child(5){animation-delay:.6s}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-8px) rotate(-3deg)}}
+.rule{margin:22px auto 0;max-width:340px;background:var(--bg2);border:1px solid var(--line);border-radius:20px;padding:16px 18px;text-align:left}
+.rule p{margin:0 0 10px;color:var(--mut);font-size:15px}
+.rule p b{color:var(--ink)}
+.demo{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--mut)}
+.demo .w{font:800 30px Unbounded,sans-serif;color:var(--b)}
+.demo .dot{width:30px;height:30px;border-radius:50%;background:var(--b);box-shadow:0 0 0 3px var(--bg2),0 0 0 5px var(--b)}
+.modes{display:grid;gap:10px}
+.mode{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:14px;text-align:left;padding:14px 16px;border-radius:20px;background:var(--bg2);border:1px solid var(--line);min-height:76px;transition:transform .12s,border-color .2s}
+.mode:active{transform:scale(.97)}
+.mode .ic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font:900 22px Unbounded,sans-serif;color:#0e0c10}
+.mode h3{margin:0;font:800 18px Unbounded,sans-serif}
+.mode small{color:var(--mut);font-size:13px;display:block;margin-top:2px}
+.mode .rec{font:700 13px Manrope;color:var(--mut);text-align:right;white-space:nowrap}
+.mode .rec b{display:block;font:800 18px Unbounded,sans-serif;color:var(--ink)}
+.foot{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:4px;gap:4px}
+.seg button{min-height:48px;border-radius:14px;font:800 14px Unbounded,sans-serif;color:var(--mut)}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.warn{font-size:13px;color:var(--j);text-align:center;margin:0;text-wrap:balance}
+.snd{font-size:14px;color:var(--mut);padding:10px 16px;border-radius:99px;border:1px solid var(--line);min-height:44px}
+</style>
+<section id="menu" class="scr on">
+  <div class="logo">
+    <h1 aria-label="Encre"><span style="color:var(--j)">E</span><span style="color:var(--r)">N</span><span style="color:var(--v)">C</span><span style="color:var(--b)">R</span><span style="color:var(--p)">E</span></h1>
+    <div class="rule">
+      <p>Dis à voix haute la couleur de <b>l'encre</b>, jamais le mot. Ton cerveau va lire le mot en premier, c'est tout le piège.</p>
+      <div class="demo"><span class="w">ROUGE</span> → dis <b style="color:var(--b);font:800 18px Unbounded">« bleu »</b></div>
+    </div>
+  </div>
+  <div class="seg" id="seg"><button data-i="voice">🎙 Voix</button><button data-i="tap">Toucher</button></div>
+  <p class="warn" id="warn" hidden></p>
+  <div class="modes" id="modes"></div>
+  <div class="foot"><button class="snd" id="calBtn">Régler le micro</button><button class="snd" id="sndBtn">Son : activé</button></div>
+</section>
+
+<style>
+#game{gap:10px}
+.hud{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+.quit{width:44px;height:44px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);display:grid;place-items:center}
+.score{text-align:center;font:900 clamp(30px,9vw,40px)/1 Unbounded,sans-serif;font-variant-numeric:tabular-nums}
+.score small{display:block;font:700 11px Manrope;color:var(--mut);letter-spacing:.02em;margin-top:4px}
+.side{min-width:64px;text-align:right;font:800 15px Unbounded,sans-serif;white-space:nowrap}
+.side small{display:block;font:700 11px Manrope;color:var(--mut)}
+.bar{height:8px;border-radius:99px;background:var(--bg2);overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,var(--v),var(--j));transform-origin:left;transition:background .3s}
+.bar.low i{background:var(--r)}
+.combo{height:26px;display:flex;justify-content:center;align-items:center;gap:6px;font:800 13px Unbounded,sans-serif}
+.pip{width:22px;height:6px;border-radius:9px;background:var(--line);transition:background .15s}
+.mult{margin-left:8px;color:var(--j);min-width:30px}
+.arena{position:relative;flex:1;border-radius:28px;background:linear-gradient(180deg,#1b1720,#141118);border:1px solid var(--line);overflow:hidden;box-shadow:inset 0 2px 30px rgba(0,0,0,.5)}
+.arena::before{content:"";position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1px);background-size:18px 18px}
+.word{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:900 clamp(44px,15vw,84px)/1 Unbounded,sans-serif;letter-spacing:-.03em;white-space:nowrap;text-shadow:0 5px 0 rgba(0,0,0,.5);will-change:transform}
+.word.pop{animation:pop .22s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(.4);opacity:0}}
+.word.drift{animation:pop .22s cubic-bezier(.2,1.6,.4,1),drift 2.2s ease-in-out .22s infinite alternate}
+@keyframes drift{from{transform:translate(-50%,-50%) rotate(-6deg)}to{transform:translate(-30%,-62%) rotate(7deg)}}
+.trap{position:absolute;left:50%;top:14px;transform:translateX(-50%);font:800 12px Unbounded,sans-serif;padding:7px 12px;border-radius:99px;background:var(--ink);color:var(--bg);opacity:0;transition:opacity .15s;white-space:nowrap}
+.arena.istrap{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink),inset 0 2px 30px rgba(0,0,0,.5)}
+.arena.istrap .trap{opacity:1}
+.stamp{position:absolute;left:50%;top:50%;font:900 30px Unbounded,sans-serif;padding:8px 18px;border:4px solid var(--r);color:var(--r);border-radius:12px;transform:translate(-50%,-50%) rotate(-12deg) scale(1.6);opacity:0;pointer-events:none;background:rgba(14,12,16,.75)}
+.stamp.go{animation:stamp .6s ease-out}
+@keyframes stamp{15%{opacity:1;transform:translate(-50%,-50%) rotate(-12deg) scale(1)}75%{opacity:1}to{opacity:0;transform:translate(-50%,-50%) rotate(-12deg) scale(1)}}
+.check{position:absolute;width:74px;height:74px;left:50%;top:50%;transform:translate(-50%,-50%);opacity:0;pointer-events:none}
+.check.go{animation:chk .45s ease-out}
+.check path{stroke-dasharray:60;stroke-dashoffset:60}
+.check.go path{animation:dash .25s ease-out forwards}
+@keyframes chk{20%{opacity:1}70%{opacity:1}to{opacity:0;transform:translate(-50%,-90%)}}
+@keyframes dash{to{stroke-dashoffset:0}}
+.shake{animation:shake .35s}
+@keyframes shake{20%{transform:translateX(-9px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(3px)}}
+.count{position:absolute;inset:0;display:grid;place-items:center;font:900 120px Unbounded,sans-serif;background:rgba(14,12,16,.6);z-index:2}
+.count.hide{display:none}
+.pad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pad.six{grid-template-columns:repeat(3,minmax(0,1fr))}
+.key{position:relative;height:clamp(64px,10.5vh,88px);border-radius:22px;background:var(--c);box-shadow:inset 0 -6px 0 rgba(0,0,0,.28),inset 0 2px 0 rgba(255,255,255,.35),0 6px 18px -6px var(--c);font:800 13px Unbounded,sans-serif;color:rgba(14,12,16,.78);display:flex;align-items:flex-end;justify-content:flex-start;padding:10px 14px;transition:transform .07s}
+.key:active,.key.hit{transform:translateY(3px) scale(.97);box-shadow:inset 0 -2px 0 rgba(0,0,0,.28),0 2px 8px -4px var(--c)}
+.heard{position:absolute;left:12px;right:12px;bottom:12px;text-align:center;font:700 14px Manrope;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:20px}
+.heard b{color:var(--ink)}
+.mic{position:absolute;left:14px;top:14px;display:flex;align-items:center;gap:7px;font:800 11px Unbounded,sans-serif;color:var(--mut);padding:7px 11px;border-radius:99px;background:rgba(0,0,0,.35);border:1px solid var(--line)}
+.mic i{width:9px;height:9px;border-radius:50%;background:var(--mut)}
+.mic.live i{background:var(--r);animation:pulse 1s infinite}
+.mic.live{color:var(--ink)}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(255,61,71,0)}0%{box-shadow:0 0 0 0 rgba(255,61,71,.6)}}
+.voice .key{height:46px;border-radius:14px;font-size:11px;padding:6px 10px;align-items:center}
+.voice .pad{gap:7px}
+.lives{display:flex;gap:4px;justify-content:flex-end}
+.lives i{width:11px;height:11px;border-radius:50%;background:var(--r)}
+.lives i.off{background:var(--line)}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
+.flash{position:fixed;inset:0;background:var(--r);opacity:0;pointer-events:none;z-index:4}
+.flash.go{animation:fl .3s}
+@keyframes fl{30%{opacity:.22}}
+</style>
+<section id="game" class="scr">
+  <div class="hud">
+    <button class="quit" id="quit" aria-label="Arrêter"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M4 4l10 10M14 4L4 14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    <div class="score"><span id="sc">0</span><small id="lvl">Niveau 1</small></div>
+    <div class="side" id="side"></div>
+  </div>
+  <div class="bar" id="bar"><i id="barI"></i></div>
+  <div class="combo" id="combo"></div>
+  <div class="arena" id="arena">
+    <div class="trap">⚠ Piège : dis le MOT</div>
+    <div class="word" id="word"></div>
+    <svg class="check" id="check" viewBox="0 0 74 74"><circle cx="37" cy="37" r="34" fill="rgba(31,209,122,.16)" stroke="#1fd17a" stroke-width="3"/><path d="M22 38l10 10 21-22" fill="none" stroke="#1fd17a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="mic" id="mic" hidden><i></i><span id="micT">Micro</span></div>
+    <div class="heard" id="heard"></div>
+    <div class="stamp" id="stamp">Encore</div>
+    <div class="count hide" id="count">3</div>
+  </div>
+  <div class="pad" id="pad"></div>
+</section>
+
+<style>
+#over{justify-content:center;gap:18px;text-align:center}
+#over h2{font:900 clamp(36px,11vw,52px)/1.05 Unbounded,sans-serif;margin:0;text-wrap:balance}
+.big{font:900 clamp(72px,24vw,120px)/1 Unbounded,sans-serif;background:linear-gradient(90deg,var(--j),var(--r),var(--p),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.newrec{display:inline-block;font:800 13px Unbounded,sans-serif;padding:7px 14px;border-radius:99px;background:var(--j);color:var(--bg)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;text-align:left}
+.st{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:12px 14px}
+.st b{display:block;font:800 22px Unbounded,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st span{color:var(--mut);font-size:13px}
+.verdict{color:var(--mut);margin:0;font-size:15px;text-wrap:balance}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{min-height:56px;border-radius:18px;font:800 15px Unbounded,sans-serif;background:var(--bg2);border:1px solid var(--line)}
+.btn.main{grid-column:1/-1;background:var(--ink);color:var(--bg);border:0;min-height:62px;font-size:17px}
+</style>
+<section id="over" class="scr">
+  <h2 id="ovT">Temps écoulé</h2>
+  <div><div class="big" id="ovS">0</div><span class="newrec" id="ovR" hidden>Nouveau record</span></div>
+  <div class="stats" id="ovStats"></div>
+  <p class="verdict" id="ovV"></p>
+  <div class="acts">
+    <button class="btn main" id="again">Rejouer</button>
+    <button class="btn" id="toMenu">Menu</button>
+    <button class="btn" id="share">Copier le score</button>
+  </div>
+</section>
+<style>
+#cal{justify-content:center;gap:22px;text-align:center}
+#cal h2{font:800 20px Unbounded,sans-serif;margin:0}
+#cal .lead{color:var(--mut);margin:0;font-size:15px;text-wrap:balance}
+.calbox{position:relative;border-radius:28px;background:linear-gradient(180deg,#1b1720,#141118);border:1px solid var(--line);padding:42px 16px 22px;min-height:260px;display:flex;flex-direction:column;justify-content:center;gap:14px}
+#calWord{font:900 clamp(48px,16vw,84px)/1 Unbounded,sans-serif;letter-spacing:-.03em}
+#calMsg{font-weight:700;min-height:24px;text-wrap:balance}
+#calHeard{color:var(--mut);font:700 14px Manrope;min-height:20px}
+#calHeard b{color:var(--ink)}
+.dots{display:flex;gap:6px;justify-content:center}
+.dots i{width:18px;height:6px;border-radius:9px;background:var(--line)}
+.dots i.ok{background:var(--v)}.dots i.cur{background:var(--ink)}
+.calacts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+</style>
+<section id="cal" class="scr">
+  <h2>Régler le micro</h2>
+  <p class="lead">Dis chaque couleur deux fois. Si ton téléphone l'écrit bizarrement, le jeu retient sa façon de l'écrire.</p>
+  <div class="calbox"><div class="mic live" style="position:absolute"><i></i><span>Écoute…</span></div><div id="calWord">ROUGE</div><div id="calMsg"></div><div id="calHeard"></div></div>
+  <div class="dots" id="calDots"></div>
+  <div class="calacts"><button class="btn" id="calSkip">Passer</button><button class="btn" id="calReset">Effacer réglages</button><button class="btn main" id="calDone">Terminer</button></div>
+</section>
+<div class="flash" id="flash"></div>
+<canvas id="fx"></canvas>
+
+<script>
+{
+const COLORS=[
+ {n:'Rouge',v:'#ff3d47'},{n:'Bleu',v:'#1e90ff'},{n:'Jaune',v:'#ffd60a'},
+ {n:'Vert',v:'#1fd17a'},{n:'Violet',v:'#b84dff'},{n:'Blanc',v:'#f4f1ea'}];
+const MODES={
+ chrono:{t:'Chrono',d:'60 s, enchaîne les combos',ic:'60',c:'var(--j)'},
+ survie:{t:'Survie',d:'3 vies, ça accélère sans fin',ic:'♥',c:'var(--r)'},
+ expert:{t:'Expert',d:'6 encres, pièges, tout bouge',ic:'!',c:'var(--p)'}};
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('encre_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('encre_'+k,JSON.stringify(v))}catch(e){}}};
+let sound=store.get('snd',true);
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let input=SR?store.get('input','voice'):'tap';
+let rec=null,recOn=false,want=false,base=0;
+/* ---- moteur vocal ---- */
+const CANON={rug:'Rouge',ruj:'Rouge',rush:'Rouge',ruge:'Rouge',red:'Rouge',
+ ble:'Bleu',blu:'Bleu',bleh:'Bleu',pleu:'Bleu',
+ jon:'Jaune',jen:'Jaune',john:'Jaune',jo:'Jaune',jone:'Jaune',jaun:'Jaune',
+ ver:'Vert',vair:'Vert',vere:'Vert',fer:'Vert',
+ viol:'Violet',vio:'Violet',viole:'Violet',violai:'Violet',violen:'Violet',violan:'Violet',viola:'Violet',violer:'Violet',voil:'Violet',vil:'Violet',vyol:'Violet',
+ blanc:'Blanc',blan:'Blanc',blanch:'Blanc',blank:'Blanc',blanqu:'Blanc',blon:'Blanc'};
+const STOP=new Set('le la les de du des un une et est c ce cest il elle euh heu hein bah ben ah oh ok non oui mais alors donc plus pas par sur voila voici'.split(' '));
+let ALIAS=store.get('alias',{});
+const norm=t=>t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z*\s]/g,' ');
+const toks=t=>norm(t).split(/\s+/).filter(Boolean);
+function key(w){w=w.replace(/(.)\1+/g,'$1');while(w.length>3&&/[sxtde]$/.test(w))w=w.slice(0,-1);return w.replace(/oeu|eu/g,'e').replace(/eau|au/g,'o').replace(/ou/g,'u')}
+function lev(a,b){if(Math.abs(a.length-b.length)>1)return 9;const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
+function match(t){if(/^vi?\*/.test(t))return 'Violet';if(t.includes('*'))return null;if(STOP.has(t))return null;const k=key(t);if(ALIAS[k])return ALIAS[k];if(CANON[k])return CANON[k];
+  if(t.length>=4){let best=null,n=0;for(const c in CANON)if(c.length>=3&&lev(k,c)<=1){if(best!==CANON[c])n++;best=CANON[c]}if(n===1)return best}return null}
+function scanFirst(seg,skip){for(let j=0;j<seg.length;j++){let c=match(seg[j]);if(!c&&j+1<seg.length&&(seg[j]+seg[j+1]).length>=5)c=match(seg[j]+seg[j+1]);if(c&&!(skip&&skip(c)))return c}return null}
+const colOf=n=>COLORS.find(c=>c.n===n).v;
+function micUI(live,txt){$('mic').classList.toggle('live',live);$('micT').textContent=live?'Écoute…':(txt||'Micro en pause')}
+function paint(ts){return ts.length?'« '+ts.map(t=>{const c=match(t);return c?'<b style="color:'+colOf(c)+'">'+t+'</b>':t}).join(' ')+' »':''}
+function showHeard(ts){$('heard').innerHTML=paint(ts)}
+function toTap(msg){input='tap';$('game').classList.remove('voice');$('mic').hidden=false;micUI(false,msg)}
+let used=[],lastAns={c:null,t:0},calOn=false;
+function onSpeech(e){
+  const res=e.results,now=performance.now(),fresh=[];let prev=null,lastToks=[];
+  for(let i=0;i<res.length;i++){
+    const alts=[];for(let a=0;a<res[i].length;a++)alts.push(toks(res[i][a].transcript));
+    const a0=alts[0]||[];let off=0;
+    if(prev&&prev.length&&a0.length>=prev.length&&prev.every((t,j)=>a0[j]===t))off=prev.length; /* doublons cumulés d'Android */
+    prev=a0;if(a0.length)lastToks=a0.slice(off).length?a0.slice(off):a0;
+    const start=Math.max(off,used[i]||0);
+    if(a0.length>start)fresh.push({i,start,alts,len:a0.length,cont:(used[i]||0)>0});
+  }
+  if(calOn){showCalHeard(lastToks.slice(-5));for(const f of fresh){used[f.i]=f.len;calHear(f.alts[0].slice(f.start))}return}
+  showHeard(lastToks.slice(-6));
+  if(!S||!S.running||S.lock){for(const f of fresh)used[f.i]=f.len;return}
+  if(fresh.length&&S.mode==='survie')S.deadline=Math.max(S.deadline,now+700); /* tu parles : on t'attend */
+  for(const f of fresh){
+    const n=f.len-f.start;let first=null,altOk=false;
+    first=scanFirst(f.alts[0].slice(f.start),c=>f.cont&&c===lastAns.c&&now-S.shown<450); /* ignore la fin de la phrase précédente */
+    if(first!==S.cur.ans)for(let a=1;a<f.alts.length&&!altOk;a++){const al=f.alts[a];
+      altOk=scanFirst(al.slice(Math.max(0,al.length-n)))===S.cur.ans}
+    if(first||altOk){for(const g of fresh)used[g.i]=g.len;const c=altOk?S.cur.ans:first;lastAns={c,t:now};
+      const k=document.querySelector('.key[data-c="'+c+'"]');if(k){k.classList.add('hit');setTimeout(()=>k.classList.remove('hit'),120)}
+      answer(c,k);return}
+    used[f.i]=f.len; /* rien d'utile dans ce bout : on ne le relira plus */
+  }
+}
+function micStart(force){
+  if(!SR||(input!=='voice'&&!force))return;want=true;
+  if(!rec){rec=new SR();rec.lang='fr-FR';rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=5;
+    rec.onstart=()=>{recOn=true;used=[];micUI(true)};
+    rec.onresult=onSpeech;
+    rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;if(calOn)$('calMsg').textContent='Micro refusé par le navigateur.';else toTap('Micro refusé : mode toucher')}};
+    rec.onend=()=>{recOn=false;micUI(false);if(want)setTimeout(()=>{if(want&&!recOn)try{rec.start()}catch(err){}},60)};
+  }
+  if(!recOn)try{rec.start()}catch(e){}
+}
+function micStop(){want=false;try{rec&&rec.abort()}catch(e){}micUI(false)}
+/* réglage du micro : apprend comment ton téléphone écrit chaque couleur */
+let calI=0,calSeq=[];
+function calOpen(){calOn=true;calSeq=[...COLORS,...COLORS];calI=0;show('cal');calShow();micStart(true)}
+function calShow(){const c=calSeq[calI];$('calDots').innerHTML=calSeq.map((_,i)=>`<i class="${i<calI?'ok':i===calI?'cur':''}"></i>`).join('');
+  if(!c){$('calWord').textContent='Terminé';$('calWord').style.color='var(--ink)';$('calMsg').textContent=Object.keys(ALIAS).length+' variante(s) apprise(s). Elles servent dans toutes tes parties.';return}
+  $('calWord').textContent=c.n.toUpperCase();$('calWord').style.color=c.v;$('calMsg').textContent='Dis « '+c.n.toLowerCase()+' » normalement.'}
+function showCalHeard(ts){$('calHeard').innerHTML=paint(ts)}
+let calBusy=false;
+function calHear(ts){const c=calSeq[calI];if(!c||calBusy)return;
+  const words=ts.filter(t=>!STOP.has(t));if(!words.length)return;
+  const hit=scanFirst(words);
+  if(hit===c.n){calStep('✓ Reconnu du premier coup');return}
+  if(hit&&hit!==c.n){$('calMsg').textContent='J\'ai compris « '+hit.toLowerCase()+' ». Redis « '+c.n.toLowerCase()+' ».';return}
+  const w=words[words.length-1];ALIAS[key(w)]=c.n;store.set('alias',ALIAS);calStep('Appris : « '+w+' » = '+c.n.toLowerCase())}
+function calStep(msg){calBusy=true;$('calMsg').textContent=msg;tone(760,.1,'triangle');setTimeout(()=>{calBusy=false;calI++;calShow();if(!calSeq[calI]){micStop()}},700)}
+function calClose(){calOn=false;micStop();show('menu');renderMenu()}
+let S=null,raf=0;
+
+function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id))}
+function renderMenu(){
+  $('modes').innerHTML=Object.entries(MODES).map(([k,m])=>`<button class="mode" data-m="${k}"><span class="ic" style="background:${m.c}">${m.ic}</span><span><h3>${m.t}</h3><small>${m.d}</small></span><span class="rec">Record<b>${store.get('best_'+k,0)}</b></span></button>`).join('');
+  $('sndBtn').textContent='Son : '+(sound?'activé':'coupé');
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b.dataset.i===input));
+  const w=$('warn');w.hidden=!!SR;$('calBtn').hidden=!SR||input!=='voice';if(!SR){w.textContent='La reconnaissance vocale n\'existe pas dans ce navigateur. Ouvre le jeu dans Chrome (Android, PC) ou Safari (iPhone).';$('seg').hidden=true}
+}
+
+/* audio */
+let ac=null;
+function tone(f,d=.09,type='sine',g=.12,slide=0){if(!sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);if(slide)o.frequency.exponentialRampToValueAtTime(slide,t+d);v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(v).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}}
+function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+
+/* particles */
+const cv=$('fx'),cx=cv.getContext('2d');let parts=[],dpr=1;
+function fit(){dpr=Math.min(2,window.devicePixelRatio||1);cv.width=innerWidth*dpr;cv.height=innerHeight*dpr}
+addEventListener('resize',fit);fit();
+function splash(x,y,col,n=26){for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,s=2+Math.random()*7;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-2,r:3+Math.random()*7,l:1,c:col})}}
+function drawFx(){cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,innerWidth,innerHeight);parts=parts.filter(p=>p.l>0);for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=.28;p.vx*=.97;p.l-=.022;cx.globalAlpha=Math.max(0,p.l);cx.fillStyle=p.c;cx.beginPath();cx.arc(p.x,p.y,p.r*p.l+1,0,7);cx.fill()}cx.globalAlpha=1}
+
+/* game */
+function start(mode){
+  S={mode,score:0,streak:0,bestStreak:0,hits:0,miss:0,rts:[],lives:3,time:mode==='expert'?45:60,total:mode==='expert'?45:60,
+     cur:null,shown:0,deadline:0,last:performance.now(),running:false,lock:false};
+  show('game');$('game').classList.toggle('voice',input==='voice');$('mic').hidden=input!=='voice';$('heard').textContent=input==='voice'?'Parle quand le mot apparaît':'';micStart();$('side').innerHTML=mode==='survie'?'<div class="lives" id="lives"></div><small>vies</small>':'<span id="tm">60</span><small>sec</small>';
+  buildPad();renderHud();
+  $('word').textContent='';$('arena').classList.remove('istrap');
+  const c=$('count');c.classList.remove('hide');let n=3;c.textContent=n;tone(440,.12,'triangle');
+  const iv=setInterval(()=>{n--;if(n>0){c.textContent=n;tone(440,.12,'triangle')}else{clearInterval(iv);c.classList.add('hide');tone(880,.18,'triangle');S.running=true;S.last=performance.now();next();loop()}},650);
+  S.iv=iv;
+}
+function nColors(){const h=S.hits;if(S.mode==='expert')return 6;return h<12?4:h<26?5:6}
+function level(){return 1+Math.floor(S.hits/8)}
+function buildPad(){
+  const n=nColors();let list=COLORS.slice(0,n);
+  if(S.mode==='expert'||S.hits>=40)list=list.map(v=>[Math.random(),v]).sort((a,b)=>a[0]-b[0]).map(v=>v[1]);
+  S.padN=n;$('pad').className='pad'+(n>4?' six':'');
+  $('pad').innerHTML=list.map(c=>`<button class="key" style="--c:${c.v}" data-c="${c.n}" aria-label="${c.n}">${c.n}</button>`).join('');
+}
+function next(){
+  const n=nColors();if(n!==S.padN||S.mode==='expert'||S.hits>=40)buildPad();
+  const pool=COLORS.slice(0,n);
+  let w=pool[Math.random()*n|0],ink=pool[Math.random()*n|0];
+  if(Math.random()>.12)while(ink===w)ink=pool[Math.random()*n|0];
+  const trap=(S.mode==='expert'&&Math.random()<.22)||(S.mode==='survie'&&S.hits>=30&&Math.random()<.15);
+  S.cur={w,ink,trap,ans:trap?w.n:ink.n};
+  const el=$('word'),ar=$('arena');
+  el.className='word';el.textContent=w.n.toUpperCase();el.style.color=ink.v;
+  const narrow=ar.clientWidth<420,spreadX=narrow?10:22;
+  const moving=S.mode==='expert'||S.hits>=20;
+  el.style.left=(50+(Math.random()*2-1)*spreadX)+'%';el.style.top=(50+(Math.random()*2-1)*24)+'%';
+  void el.offsetWidth;el.classList.add(moving?'drift':'pop');
+  ar.classList.toggle('istrap',trap);
+  S.shown=performance.now();
+  if(S.mode==='survie')S.deadline=S.shown+1000*(input==='voice'?Math.max(1.5,3.8-S.hits*.05):Math.max(.85,2.6-S.hits*.045))*(trap?1.3:1);
+  S.lock=false;
+}
+function answer(name,btn){
+  if(!S||!S.running||S.lock)return;
+  const rt=performance.now()-S.shown,ok=name===S.cur.ans;S.lock=true;
+  const r=btn?btn.getBoundingClientRect():$('word').getBoundingClientRect();
+  const wr=$('word').getBoundingClientRect();
+  if(ok){
+    S.hits++;S.streak++;S.bestStreak=Math.max(S.bestStreak,S.streak);S.rts.push(rt);
+    const mult=Math.min(5,1+Math.floor(S.streak/5));
+    S.score+=10*mult+(rt<650?5:0)+(S.cur.trap?10:0);
+    splash(wr.left+wr.width/2,wr.top+wr.height/2,S.cur.ink.v,30);splash(r.left+r.width/2,r.top+r.height/2,S.cur.ink.v,10);
+    const ck=$('check');ck.style.left=$('word').style.left;ck.style.top=$('word').style.top;ck.classList.remove('go');void ck.offsetWidth;ck.classList.add('go');
+    tone(520+Math.min(S.streak,20)*28,.1,'triangle',.11);if(S.streak%5===0)tone(1320,.18,'sine',.08,1760);
+    buzz(12);
+  }else fail(name?'Encore':'Trop lent');
+  renderHud();
+  if(!S.running)return;
+  setTimeout(()=>{if(S&&S.running)next()},ok?130:520);
+}
+function fail(txt){
+  S.miss++;S.streak=0;
+  const st=$('stamp');st.textContent=txt;st.classList.remove('go');void st.offsetWidth;st.classList.add('go');
+  const g=$('game');g.classList.remove('shake');void g.offsetWidth;g.classList.add('shake');
+  const f=$('flash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go');
+  tone(180,.28,'sawtooth',.09,90);buzz([40,40,60]);
+  if(S.mode==='survie'){S.lives--;if(S.lives<=0){renderHud();return end('Plus de vies')}}
+  else S.time=Math.max(0,S.time-3);
+}
+function renderHud(){
+  $('sc').textContent=S.score;$('lvl').textContent='Niveau '+level();
+  const mult=Math.min(5,1+Math.floor(S.streak/5)),fill=S.streak%5;
+  $('combo').innerHTML=Array.from({length:5},(_,i)=>`<span class="pip" style="${i<fill||mult===5?'background:var(--j)':''}"></span>`).join('')+`<span class="mult">×${mult}</span>`;
+  if(S.mode==='survie')$('lives').innerHTML=[0,1,2].map(i=>`<i class="${i<S.lives?'':'off'}"></i>`).join('');
+}
+function loop(){
+  cancelAnimationFrame(raf);
+  const tick=now=>{
+    drawFx();
+    if(S&&S.running){
+      const dt=(now-S.last)/1000;S.last=now;let frac;
+      if(S.mode==='survie'){const span=S.deadline-S.shown;frac=Math.max(0,(S.deadline-now)/span);if(!S.lock&&now>S.deadline){answer(null,null)}}
+      else{S.time-=dt;frac=Math.max(0,S.time/S.total);const tm=$('tm');if(tm)tm.textContent=Math.ceil(Math.max(0,S.time));if(S.time<=0)end('Temps écoulé')}
+      $('barI').style.transform=`scaleX(${frac})`;$('bar').classList.toggle('low',frac<.25);
+    }
+    raf=requestAnimationFrame(tick);
+  };raf=requestAnimationFrame(tick);
+}
+function end(title){
+  if(!S.running)return;S.running=false;micStop();
+  const k='best_'+S.mode,prev=store.get(k,0),rec=S.score>prev;if(rec)store.set(k,S.score);
+  const tot=S.hits+S.miss,acc=tot?Math.round(S.hits/tot*100):0,avg=S.rts.length?Math.round(S.rts.reduce((a,b)=>a+b,0)/S.rts.length):0;
+  setTimeout(()=>{
+    show('over');$('ovT').textContent=title;$('ovS').textContent=S.score;$('ovR').hidden=!rec;
+    $('ovStats').innerHTML=[[S.hits,'Réussies'],[acc+' %','Précision'],[avg?avg+' ms':'—','Réaction moy.'],['×'+S.bestStreak,'Meilleure série']].map(([b,s])=>`<div class="st"><b>${b}</b><span>${s}</span></div>`).join('');
+    $('ovV').textContent=avg&&avg<700&&acc>=90?'Cerveau blindé. Le mot ne t\'a presque jamais eu.':acc<70?'Tu lis le mot au lieu de voir l\'encre. Ralentis une seconde.':'Solide. Vise une réaction sous 700 ms pour passer au niveau supérieur.';
+    if(rec){const b=$('ovS').getBoundingClientRect();COLORS.forEach((c,i)=>setTimeout(()=>splash(b.left+b.width/2,b.top+b.height/2,c.v,22),i*90));tone(660,.12,'triangle');setTimeout(()=>tone(990,.25,'triangle'),130)}
+  },400);
+}
+
+/* events */
+$('modes').addEventListener('click',e=>{const b=e.target.closest('.mode');if(b)start(b.dataset.m)});
+$('pad').addEventListener('pointerdown',e=>{const b=e.target.closest('.key');if(!b)return;e.preventDefault();b.classList.add('hit');setTimeout(()=>b.classList.remove('hit'),90);answer(b.dataset.c,b)});
+$('quit').addEventListener('click',()=>{if(S){clearInterval(S.iv);S.running=false}micStop();show('menu');renderMenu()});
+$('again').addEventListener('click',()=>start(S.mode));
+$('toMenu').addEventListener('click',()=>{show('menu');renderMenu()});
+$('calBtn').addEventListener('click',calOpen);
+$('calDone').addEventListener('click',calClose);
+$('calSkip').addEventListener('click',()=>{if(calSeq[calI]){calI++;calShow();if(!calSeq[calI])micStop()}});
+$('calReset').addEventListener('click',()=>{ALIAS={};store.set('alias',ALIAS);$('calMsg').textContent='Réglages effacés.'});
+$('seg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;input=b.dataset.i;store.set('input',input);renderMenu()});
+$('sndBtn').addEventListener('click',()=>{sound=!sound;store.set('snd',sound);renderMenu();tone(660)});
+$('share').addEventListener('click',async e=>{const t=`J'ai fait ${S.score} points en mode ${MODES[S.mode].t} sur Encre (à la voix) (${S.hits} réussies, série ×${S.bestStreak}). Tu lis le mot ou tu vois l'encre ?`;try{await navigator.clipboard.writeText(t);e.target.textContent='Copié ✓'}catch(err){e.target.textContent='Copie refusée'}setTimeout(()=>e.target.textContent='Copier le score',1600)});
+addEventListener('keydown',e=>{if(!S||!S.running)return;const i='1234567'.indexOf(e.key);const ks=[...document.querySelectorAll('.key')];if(i>=0&&ks[i])answer(ks[i].dataset.c,ks[i])});
+window.__encreScan=t=>scanFirst(toks(t));
+renderMenu();loop();
+}
+</script>
+</body>
+</html>
